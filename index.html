@@ -16,12 +16,12 @@ button{background:#8c7565;color:#fff;cursor:pointer}
 .barra{padding:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 #buscar{width:100%;max-width:480px}
 .chip{background:#fff;color:#5c4d43}.chip.on{background:#5c4d43;color:#fff}
-#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px 4px 80px}
+#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px}
 .card{background:#fffaf2;color:inherit;border:0;padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:center}
 .card img{width:100%;aspect-ratio:1;object-fit:cover;background:#e8e0d7}
 .card span{font-size:.6rem;line-height:1.2;padding:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .card b{font-size:.7rem;color:#8c7565;padding-bottom:3px}
-@media(min-width:900px){#grid{grid-template-columns:repeat(10,minmax(0,1fr));gap:8px;padding:8px 8px 80px}.card span{font-size:.8rem}.card b{font-size:.95rem}}
+@media(min-width:900px){#grid{grid-template-columns:repeat(10,minmax(0,1fr));gap:8px;padding:8px}.card span{font-size:.8rem}.card b{font-size:.95rem}}
 dialog{margin:auto;border:0;border-radius:14px;padding:16px;width:min(420px,94vw);background:#fffaf2;color:inherit}
 dialog::backdrop{background:#0008}
 dialog img{width:100%;max-height:50vh;object-fit:contain}
@@ -32,11 +32,18 @@ dialog img{width:100%;max-height:50vh;object-fit:contain}
 </head>
 <body>
 <header><button id="btnSesion">Administrador</button><h1>La Bodeguita</h1></header>
-<div class="barra"><input id="buscar" type="search" placeholder="Buscar producto"></div>
+<div class="barra"><input id="buscar" type="search" placeholder="Buscar producto"><button id="btnMapa">📍 Ubicación</button></div>
 <div class="barra" id="chips"></div>
 <p id="estado" class="barra">Cargando productos…</p>
 <main id="grid"></main>
 <button id="btnNuevo" hidden>Agregar producto</button>
+
+<dialog id="mapa" style="width:min(700px,96vw)"><div class="col">
+  <h2>La Bodeguita Prados Verdes</h2>
+  <div id="mapaCaja"></div>
+  <a href="https://www.google.com/maps/dir/?api=1&destination=19.7181043,-101.2048244" target="_blank" rel="noopener">Cómo llegar</a>
+  <button id="cerrarMapa">Cerrar</button>
+</div></dialog>
 
 <dialog id="ver"><div class="col">
   <img id="vImg" alt=""><h2 id="vNom"></h2><b id="vPre"></b><p id="vDes"></p>
@@ -56,6 +63,7 @@ dialog img{width:100%;max-height:50vh;object-fit:contain}
   <button type="button" onclick="edit.close()">Cancelar</button>
 </form></dialog>
 
+<script src="avisos.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
@@ -70,7 +78,10 @@ const app = initializeApp({
   appId: "1:784730667884:web:c47d259e8becbaea379149",
   measurementId: "G-Y6HFJZJHG1"
 });
-try { getAnalytics(app); } catch {}
+// Analytics solo se activa si el visitante acepta las cookies
+const medir = () => { try { getAnalytics(app); } catch {} };
+try { if (localStorage.getItem('bodeguita_cookies') === 'si') medir(); } catch {}
+addEventListener('cookies-aceptadas', medir);
 const auth = getAuth(app);
 const API = "https://script.google.com/macros/s/AKfycbx8UE6o52wzuS-htCAhg6_dUhrMQhQ6_qr4k7uuDiMSgvFssQYkooPvOi_awsIut9IpfQ/exec";
 const WHATSAPP = ""; // ejemplo: "524430000000"
@@ -163,6 +174,17 @@ $('vBorrar').onclick = async () => {
   catch (err) { alert(err.message); }
 };
 $('vWa').onclick = () => window.open('https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent('Hola, me interesa: ' + actual.nombre));
+// El mapa se crea solo al presionar el botón y se quita al cerrar
+$('btnMapa').onclick = () => {
+  const f = Object.assign(document.createElement('iframe'), {
+    src: 'https://www.google.com/maps?q=19.7181043,-101.2048244&z=18&hl=es&output=embed',
+    title: 'Mapa de La Bodeguita' });
+  f.style.cssText = 'width:100%;height:60vh;border:0';
+  $('mapaCaja').replaceChildren(f);
+  $('mapa').showModal();
+};
+$('cerrarMapa').onclick = () => $('mapa').close();
+$('mapa').onclose = () => $('mapaCaja').replaceChildren();
 $('btnNuevo').onclick = () => formulario(null);
 $('buscar').oninput = pintar;
 $('btnSesion').onclick = () => auth.currentUser ? signOut(auth)
