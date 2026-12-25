@@ -76,7 +76,7 @@ body.oscuro .card b{color:#e8c9a0}
   <input name="precio" type="number" min="0" step="0.01" placeholder="Precio" required>
   <input name="categoria" placeholder="Categoría" list="cats"><datalist id="cats"></datalist>
   <textarea name="descripcion" placeholder="Descripción"></textarea>
-  <input name="imagen" placeholder="Imagen (vacío = nombre del producto.webp)">
+  <input name="imagen" placeholder="Imagen (vacío = nombre-del-producto.webp)">
   <label>O subir foto <input name="archivo" type="file" accept="image/*"></label>
   <button id="guardar">Guardar producto</button>
   <button type="button" onclick="edit.close()">Cancelar</button>
@@ -343,7 +343,11 @@ const DEMO = [["Refresco Coca-Cola 600 ml",19,"Bebidas"],
 ["Talco para pies",0,"Higiene"]]
   .map(([nombre, precio, categoria]) => ({ nombre, precio, categoria, descripcion: 'Producto de ejemplo', imagen: '', demo: true }));
 // La imagen se llama igual que el producto
-const foto = p => p.imagen || 'imagenes/' + encodeURIComponent(String(p.nombre).trim()) + '.webp';
+// Nombre de archivo: minúsculas, sin acentos y con guiones
+const slug = n => String(n).normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const foto = p => p.imagen || 'imagenes/' + slug(p.nombre) + '.webp';
+// Lo que copia el administrador: la ruta propia del producto o, si no tiene, el nombre generado
+const archivo = p => (String(p.imagen).match(/^imagenes\/(.+)\.webp$/) || [])[1] || slug(p.nombre);
 
 async function cargar() {
   try {
@@ -368,7 +372,7 @@ function pintar() {
     card.append(img, el('span', p.nombre), el('b', dinero(p.precio)));
     card.onclick = e => {
       // TEMPORAL: copiar nombre para la imagen
-      if (admin && copiando && e.target.tagName === 'SPAN') return copiar(String(p.nombre).trim(), e.target);
+      if (admin && copiando && e.target.tagName === 'SPAN') return copiar(archivo(p), e.target);
       abrir(p);
     };
     return card;
@@ -378,10 +382,11 @@ function pintar() {
 // ── TEMPORAL: copiar nombres para las imágenes (quitar después) ──
 let copiando = false;
 async function copiar(nombre, etiqueta) {
+  const original = etiqueta.textContent;
   try {
     await navigator.clipboard.writeText(nombre);
     etiqueta.textContent = '✅ Copiado';
-    setTimeout(() => etiqueta.textContent = nombre, 1200);
+    setTimeout(() => etiqueta.textContent = original, 1200);
   } catch { prompt('Copia el nombre:', nombre); }
 }
 $('btnCopiar').onclick = () => {
