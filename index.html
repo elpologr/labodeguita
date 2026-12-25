@@ -12,7 +12,7 @@ header{background:#8c7565;color:#fff;text-align:center;padding:32px 12px;positio
 h1{font:700 clamp(2.4rem,9vw,5rem) 'Cormorant Garamond',serif}
 button,input,textarea{font:inherit;border-radius:8px;border:1px solid #8c7565;padding:8px 12px}
 button{background:#8c7565;color:#fff;cursor:pointer}
-#btnSesion{position:absolute;top:8px;right:8px;font-size:.75rem;border-color:#fff}
+#btnMenu{position:absolute;top:8px;left:8px;font-size:1.4rem;border-color:#fff}
 .barra{padding:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 #buscar{width:100%;max-width:480px}
 .chip{background:#fff;color:#5c4d43}.chip.on{background:#5c4d43;color:#fff}
@@ -26,17 +26,34 @@ dialog{margin:auto;border:0;border-radius:14px;padding:16px;width:min(420px,94vw
 dialog::backdrop{background:#0008}
 dialog img{width:100%;max-height:50vh;object-fit:contain}
 .col{display:flex;flex-direction:column;gap:8px}
-#btnNuevo{position:fixed;right:16px;bottom:16px}
+#menu{margin:0;height:100%;max-height:100%;width:min(280px,82vw);border-radius:0 16px 16px 0;overflow:auto}
+#menu[open]{animation:entra .2s ease-out}
+@keyframes entra{from{transform:translateX(-100%)}}
+#foto{width:64px;height:64px;border-radius:50%;margin:auto}
+body.oscuro{color:#f1e9df;background:#1f1a17;color-scheme:dark}
+body.oscuro header{background:#4a3c33}
+body.oscuro dialog,body.oscuro .card{background:#332b26}
+body.oscuro .card b{color:#e8c9a0}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<header><button id="btnSesion">Administrador</button><h1>La Bodeguita</h1></header>
+<header><button id="btnMenu" aria-label="Abrir menú">☰</button><h1>La Bodeguita</h1></header>
 <div class="barra"><input id="buscar" type="search" placeholder="Buscar producto"><button id="btnMapa">📍 Ubicación</button></div>
 <div class="barra" id="chips"></div>
 <p id="estado" class="barra">Cargando productos…</p>
 <main id="grid"></main>
-<button id="btnNuevo" hidden>Agregar producto</button>
+<dialog id="menu"><div class="col">
+  <button id="cerrarMenu">✕ Cerrar</button>
+  <h3>Mi cuenta</h3>
+  <img id="foto" alt="" referrerpolicy="no-referrer" hidden>
+  <p id="quien">No has iniciado sesión</p>
+  <button id="btnSesion">Iniciar sesión con Google</button>
+  <button id="btnNuevo" hidden>➕ Agregar producto</button>
+  <h3>Ajustes</h3>
+  <button id="btnTema">🌙 Modo oscuro</button>
+  <button data-a="ver">🔒 Aviso de privacidad</button>
+</div></dialog>
 
 <dialog id="mapa" style="width:min(700px,96vw)"><div class="col">
   <h2>La Bodeguita Prados Verdes</h2>
@@ -342,15 +359,32 @@ $('btnMapa').onclick = () => {
 };
 $('cerrarMapa').onclick = () => $('mapa').close();
 $('mapa').onclose = () => $('mapaCaja').replaceChildren();
-$('btnNuevo').onclick = () => formulario(null);
+$('btnNuevo').onclick = () => { $('menu').close(); formulario(null); };
+$('btnMenu').onclick = () => $('menu').showModal();
+$('cerrarMenu').onclick = () => $('menu').close();
+// Cierra el menú al tocar fuera o al abrir el aviso
+$('menu').addEventListener('click', e => { if (e.target === $('menu') || e.target.dataset.a) $('menu').close(); });
+function tema(oscuro) {
+  document.body.classList.toggle('oscuro', oscuro);
+  $('btnTema').textContent = oscuro ? '☀️ Modo claro' : '🌙 Modo oscuro';
+}
+try { tema(localStorage.getItem('bodeguita_tema') === 'oscuro'); } catch {}
+$('btnTema').onclick = () => {
+  const oscuro = !document.body.classList.contains('oscuro');
+  tema(oscuro);
+  try { localStorage.setItem('bodeguita_tema', oscuro ? 'oscuro' : 'claro'); } catch {}
+};
 $('buscar').oninput = pintar;
 $('btnSesion').onclick = () => auth.currentUser ? signOut(auth)
   : signInWithPopup(auth, new GoogleAuthProvider()).catch(e => alert('No se pudo entrar: ' + e.code));
 onAuthStateChanged(auth, async u => {
   admin = false;
-  if (u) try { await enviar({ accion: 'verificar' }); admin = true; } catch (e) { alert(e.message); }
+  if (u) try { await enviar({ accion: 'verificar' }); admin = true; } catch (e) { if (e.message !== 'No tienes permiso') alert(e.message); }
   $('btnNuevo').hidden = !admin;
-  $('btnSesion').textContent = u ? 'Cerrar sesión' : 'Administrador';
+  $('btnSesion').textContent = u ? 'Cerrar sesión' : 'Iniciar sesión con Google';
+  $('quien').textContent = u ? (u.displayName || u.email) + (admin ? ' · Administrador' : '') : 'No has iniciado sesión';
+  $('foto').hidden = !u?.photoURL;
+  if (u?.photoURL) $('foto').src = u.photoURL;
 });
 cargar();
 </script>
