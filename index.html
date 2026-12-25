@@ -30,6 +30,7 @@ dialog img{width:100%;max-height:50vh;object-fit:contain}
 #menu[open]{animation:entra .2s ease-out}
 @keyframes entra{from{transform:translateX(-100%)}}
 #foto{width:64px;height:64px;border-radius:50%;margin:auto}
+#grid.copiando span{white-space:normal;background:#ffe08a;color:#3a2e26;padding:8px 2px}
 body.oscuro{color:#f1e9df;background:#1f1a17;color-scheme:dark}
 body.oscuro header{background:#4a3c33}
 body.oscuro dialog,body.oscuro .card{background:#332b26}
@@ -38,7 +39,7 @@ body.oscuro .card b{color:#e8c9a0}
 </style>
 </head>
 <body>
-<header><button id="btnMenu" aria-label="Abrir menú">☰</button><h1>La Bodeguita</h1></header>
+<header><button id="btnMenu" aria-label="Abrir menú">☰</button><h1>La Bodeguita</h1><p>Av. Manuel Ocaranza 103, Col. Mariano Escobedo, Morelia</p></header>
 <div class="barra"><input id="buscar" type="search" placeholder="Buscar producto"><button id="btnMapa">📍 Ubicación</button></div>
 <div class="barra" id="chips"></div>
 <p id="estado" class="barra">Cargando productos…</p>
@@ -50,6 +51,7 @@ body.oscuro .card b{color:#e8c9a0}
   <p id="quien">No has iniciado sesión</p>
   <button id="btnSesion">Iniciar sesión con Google</button>
   <button id="btnNuevo" hidden>➕ Agregar producto</button>
+  <button id="btnCopiar" hidden>📋 Copiar nombres: no</button>
   <h3>Ajustes</h3>
   <button id="btnTema">🌙 Modo oscuro</button>
   <button data-a="ver">🔒 Aviso de privacidad</button>
@@ -364,11 +366,30 @@ function pintar() {
     const card = el('button', '', 'card'), img = el('img');
     img.src = foto(p); img.alt = p.nombre; img.loading = 'lazy';
     card.append(img, el('span', p.nombre), el('b', dinero(p.precio)));
-    card.onclick = () => abrir(p);
+    card.onclick = e => {
+      // TEMPORAL: copiar nombre para la imagen
+      if (admin && copiando && e.target.tagName === 'SPAN') return copiar(String(p.nombre).trim(), e.target);
+      abrir(p);
+    };
     return card;
   }));
   $('estado').textContent = !lista.length ? 'No hay productos que mostrar.' : productos === DEMO ? 'Mostrando productos de ejemplo' : '';
 }
+// ── TEMPORAL: copiar nombres para las imágenes (quitar después) ──
+let copiando = false;
+async function copiar(nombre, etiqueta) {
+  try {
+    await navigator.clipboard.writeText(nombre);
+    etiqueta.textContent = '✅ Copiado';
+    setTimeout(() => etiqueta.textContent = nombre, 1200);
+  } catch { prompt('Copia el nombre:', nombre); }
+}
+$('btnCopiar').onclick = () => {
+  copiando = !copiando;
+  $('btnCopiar').textContent = '📋 Copiar nombres: ' + (copiando ? 'sí' : 'no');
+  $('grid').classList.toggle('copiando', copiando);
+  $('menu').close();
+};
 function abrir(p) {
   actual = p;
   $('vImg').src = foto(p); $('vNom').textContent = p.nombre;
@@ -449,7 +470,7 @@ $('btnSesion').onclick = () => auth.currentUser ? signOut(auth)
 onAuthStateChanged(auth, async u => {
   admin = false;
   if (u) try { await enviar({ accion: 'verificar' }); admin = true; } catch (e) { if (e.message !== 'No tienes permiso') alert(e.message); }
-  $('btnNuevo').hidden = !admin;
+  $('btnNuevo').hidden = $('btnCopiar').hidden = !admin;
   $('btnSesion').textContent = u ? 'Cerrar sesión' : 'Iniciar sesión con Google';
   $('quien').textContent = u ? (u.displayName || u.email) + (admin ? ' · Administrador' : '') : 'No has iniciado sesión';
   $('foto').hidden = !u?.photoURL;
