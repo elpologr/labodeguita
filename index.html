@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Bodeguita</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:Nunito,sans-serif;color:#3a2e26;min-height:100vh;background:linear-gradient(160deg,#e8d5a8,#cfc0a8 40%,#baadc8 80%,#c8b8d0) fixed}
+header{background:#8c7565;color:#fff;text-align:center;padding:32px 12px;position:relative}
+h1{font:700 clamp(2.4rem,9vw,5rem) 'Cormorant Garamond',serif}
+button,input,textarea{font:inherit;border-radius:8px;border:1px solid #8c7565;padding:8px 12px}
+button{background:#8c7565;color:#fff;cursor:pointer}
+#btnSesion{position:absolute;top:8px;right:8px;font-size:.75rem;border-color:#fff}
+.barra{padding:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#buscar{width:100%;max-width:480px}
+.chip{background:#fff;color:#5c4d43}.chip.on{background:#5c4d43;color:#fff}
+#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px 4px 80px}
+.card{background:#fffaf2;color:inherit;border:0;padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:center}
+.card img{width:100%;aspect-ratio:1;object-fit:cover;background:#e8e0d7}
+.card span{font-size:.6rem;line-height:1.2;padding:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.card b{font-size:.7rem;color:#8c7565;padding-bottom:3px}
+@media(min-width:900px){#grid{grid-template-columns:repeat(10,minmax(0,1fr));gap:8px;padding:8px 8px 80px}.card span{font-size:.8rem}.card b{font-size:.95rem}}
+dialog{margin:auto;border:0;border-radius:14px;padding:16px;width:min(420px,94vw);background:#fffaf2;color:inherit}
+dialog::backdrop{background:#0008}
+dialog img{width:100%;max-height:50vh;object-fit:contain}
+.col{display:flex;flex-direction:column;gap:8px}
+#btnNuevo{position:fixed;right:16px;bottom:16px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><button id="btnSesion">Administrador</button><h1>La Bodeguita</h1></header>
+<div class="barra"><input id="buscar" type="search" placeholder="Buscar producto"></div>
+<div class="barra" id="chips"></div>
+<p id="estado" class="barra">Cargando productos…</p>
+<main id="grid"></main>
+<button id="btnNuevo" hidden>Agregar producto</button>
+
+<dialog id="ver"><div class="col">
+  <img id="vImg" alt=""><h2 id="vNom"></h2><b id="vPre"></b><p id="vDes"></p>
+  <button id="vWa">Pedir por WhatsApp</button>
+  <button id="vEditar">Editar</button><button id="vBorrar">Eliminar</button>
+  <button onclick="ver.close()">Cerrar</button>
+</div></dialog>
+
+<dialog id="edit"><form id="form" class="col">
+  <input name="nombre" placeholder="Nombre del producto" required>
+  <input name="precio" type="number" min="0" step="0.01" placeholder="Precio" required>
+  <input name="categoria" placeholder="Categoría" list="cats"><datalist id="cats"></datalist>
+  <textarea name="descripcion" placeholder="Descripción"></textarea>
+  <input name="imagen" placeholder="Ruta de imagen, ej. imagenes/bimbo.webp">
+  <label>O subir foto <input name="archivo" type="file" accept="image/*"></label>
+  <button id="guardar">Guardar producto</button>
+  <button type="button" onclick="edit.close()">Cancelar</button>
+</form></dialog>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAkyPOwwU-HoDAVqNcMKIkiI7pkBhpTRmw",
+  authDomain: "yesos-kukumita.firebaseapp.com",
+  projectId: "yesos-kukumita",
+  storageBucket: "yesos-kukumita.firebasestorage.app",
+  messagingSenderId: "784730667884",
+  appId: "1:784730667884:web:c47d259e8becbaea379149",
+  measurementId: "G-Y6HFJZJHG1"
+});
+try { getAnalytics(app); } catch {}
+const auth = getAuth(app);
+const API = "https://script.google.com/macros/s/AKfycbx8UE6o52wzuS-htCAhg6_dUhrMQhQ6_qr4k7uuDiMSgvFssQYkooPvOi_awsIut9IpfQ/exec";
+const WHATSAPP = ""; // ejemplo: "524430000000"
+
+const $ = id => document.getElementById(id);
+const ver = $('ver'), edit = $('edit'), form = $('form');
+let productos = [], cat = 'Todo', admin = false, actual = null;
+const dinero = n => '$' + Number(n).toLocaleString('es-MX');
+const el = (tag, texto, clase) => Object.assign(document.createElement(tag), { textContent: texto || '', className: clase || '' });
+
+// Productos de muestra: se ven mientras el Apps Script no responda o la hoja esté vacía
+const DEMO = [['Refresco Coca-Cola 600 ml',19,'Bebidas','coca-cola'],['Agua Bonafont 1 L',14,'Bebidas','bonafont'],
+  ['Papas Sabritas',20,'Botanas','sabritas'],['Galletas Marías Gamesa',18,'Galletas','marias'],
+  ['Pan de caja Bimbo',48,'Panadería','bimbo'],['Leche Lala 1 L',29,'Lácteos','lala'],
+  ['Frijoles La Costeña',22,'Despensa','frijoles'],['Café Nescafé 120 g',85,'Despensa','nescafe'],
+  ['Jabón Zote',17,'Limpieza','zote'],['Limpiador Fabuloso 1 L',32,'Limpieza','fabuloso']]
+  .map(([nombre, precio, categoria, img]) => ({ nombre, precio, categoria, descripcion: 'Producto de ejemplo', imagen: 'imagenes/' + img + '.webp', demo: true }));
+
+async function cargar() {
+  try {
+    const r = await (await fetch(API)).json();
+    productos = r.productos.length ? r.productos : DEMO;
+  } catch { productos = DEMO; }
+  pintar();
+}
+function pintar() {
+  const cats = [...new Set(productos.map(p => String(p.categoria)).filter(Boolean))];
+  $('chips').replaceChildren(...['Todo', ...cats].map(c => {
+    const b = el('button', c, 'chip' + (c === cat ? ' on' : ''));
+    b.onclick = () => { cat = c; pintar(); };
+    return b;
+  }));
+  $('cats').replaceChildren(...cats.map(c => new Option(c)));
+  const q = $('buscar').value.toLowerCase();
+  const lista = productos.filter(p => (cat === 'Todo' || p.categoria === cat) && String(p.nombre).toLowerCase().includes(q));
+  $('grid').replaceChildren(...lista.map(p => {
+    const card = el('button', '', 'card'), img = el('img');
+    img.src = p.imagen; img.alt = p.nombre; img.loading = 'lazy';
+    card.append(img, el('span', p.nombre), el('b', dinero(p.precio)));
+    card.onclick = () => abrir(p);
+    return card;
+  }));
+  $('estado').textContent = !lista.length ? 'No hay productos que mostrar.' : productos === DEMO ? 'Mostrando productos de ejemplo' : '';
+}
+function abrir(p) {
+  actual = p;
+  $('vImg').src = p.imagen; $('vNom').textContent = p.nombre;
+  $('vPre').textContent = dinero(p.precio); $('vDes').textContent = p.descripcion;
+  $('vWa').hidden = !WHATSAPP;
+  $('vEditar').hidden = $('vBorrar').hidden = !admin || !!p.demo;
+  ver.showModal();
+}
+async function enviar(datos) {
+  const token = await auth.currentUser.getIdToken();
+  // Sin cabecera Content-Type para evitar el bloqueo CORS de Apps Script
+  const r = await (await fetch(API, { method: 'POST', body: JSON.stringify({ ...datos, token }) })).json();
+  if (!r.ok) throw new Error(r.error);
+}
+// Reduce la foto antes de subirla
+async function comprimir(file) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1000 / Math.max(img.width, img.height));
+  const c = Object.assign(document.createElement('canvas'), { width: img.width * k, height: img.height * k });
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', .85).split(',')[1];
+}
+function formulario(p) {
+  form.reset(); actual = p;
+  if (p) for (const k of ['nombre','precio','categoria','descripcion','imagen']) form.elements[k].value = p[k];
+  edit.showModal();
+}
+form.onsubmit = async e => {
+  e.preventDefault();
+  $('guardar').disabled = true; $('guardar').textContent = 'Guardando…';
+  try {
+    const d = Object.fromEntries(new FormData(form));
+    const f = form.elements.archivo.files[0];
+    delete d.archivo;
+    await enviar({ ...d, accion: 'guardar', id: actual?.id, base64: f ? await comprimir(f) : '' });
+    edit.close(); await cargar();
+  } catch (err) { alert(err.message); }
+  $('guardar').disabled = false; $('guardar').textContent = 'Guardar producto';
+};
+$('vEditar').onclick = () => { ver.close(); formulario(actual); };
+$('vBorrar').onclick = async () => {
+  if (!confirm('¿Eliminar ' + actual.nombre + '?')) return;
+  try { await enviar({ accion: 'eliminar', id: actual.id }); ver.close(); await cargar(); }
+  catch (err) { alert(err.message); }
+};
+$('vWa').onclick = () => window.open('https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent('Hola, me interesa: ' + actual.nombre));
+$('btnNuevo').onclick = () => formulario(null);
+$('buscar').oninput = pintar;
+$('btnSesion').onclick = () => auth.currentUser ? signOut(auth)
+  : signInWithPopup(auth, new GoogleAuthProvider()).catch(e => alert('No se pudo entrar: ' + e.code));
+onAuthStateChanged(auth, async u => {
+  admin = false;
+  if (u) try { await enviar({ accion: 'verificar' }); admin = true; } catch (e) { alert(e.message); }
+  $('btnNuevo').hidden = !admin;
+  $('btnSesion').textContent = u ? 'Cerrar sesión' : 'Administrador';
+});
+cargar();
+</script>
+</body>
+</html>
